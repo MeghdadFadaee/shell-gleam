@@ -18,7 +18,9 @@ class RendererTests(unittest.TestCase):
     def test_cache_fresh_stale_missing_and_actual_ubuntu_format(self):
         with tempfile.TemporaryDirectory() as directory:
             cache = Path(directory) / 'updates'
-            self.assertTrue(status.update_status(cache, 48)[1])
+            with patch.object(status, 'apt_update_status', return_value=('APT result', False)) as apt:
+                self.assertEqual(status.update_status(cache, 48, timeout=1.5), ('APT result', False))
+                apt.assert_called_once_with(48, 1.5)
             cache.write_text('Expanded Security Maintenance is not enabled.\n\n0 updates can be applied immediately.\n')
             self.assertFalse(status.update_status(cache, 48)[1])
             self.assertTrue(status.update_status(cache, 48, cache.stat().st_mtime + 49 * 3600)[1])
@@ -26,6 +28,26 @@ class RendererTests(unittest.TestCase):
             self.assertIn('12 package', status.update_status(cache, 48)[0])
             cache.write_text('unknown output')
             self.assertIn('unknown', status.update_status(cache, 48)[0])
+
+    def test_debian_cached_indexes_and_query_results(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(status, 'command') as query:
+            lists = Path(directory)
+            stamp = lists / 'update-success-stamp'
+            def probe():
+                return status.apt_update_status(48, 1, lists, stamp)
+
+            self.assertIn('no cached data', probe()[0])
+            query.assert_not_called()
+            (lists / 'mirror_main_binary-amd64_Packages.lz4').write_bytes(b'index')
+            query.return_value = (0, 'curl/stable 2 amd64 [upgradable from: 1]\nbash/stable 3 amd64 [upgradable from: 2]')
+            self.assertEqual(probe(), ('2 package updates available', True))
+            query.return_value = (0, '')
+            self.assertEqual(probe(), ('Packages current (cached)', False))
+            stamp.touch()
+            os.utime(stamp, (1, 1))
+            self.assertIn('stale', probe()[0])
+            query.return_value = (-1, '')
+            self.assertIn('unknown', probe()[0])
 
     def test_docker_health_is_not_invented(self):
         self.assertIn('no healthchecks', status.docker_status((0, 'web|running|Up 2 days'))[0])

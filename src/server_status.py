@@ -107,20 +107,46 @@ def read(path):
         return ''
 
 
-def update_status(path, max_age, now=None):
+def update_status(path, max_age, now=None, *, timeout=DEFAULTS['command_timeout']):
     source = Path(path)
     try:
         age = (time.time() if now is None else now) - source.stat().st_mtime
         text = source.read_text()
     except OSError:
-        return 'Package updates unknown (no cached data)', True
+        return apt_update_status(max_age, timeout)
     match = re.search(r'(?m)^\s*(\d+)\s+(?:updates? (?:can be applied|available)|packages? can be updated)', text)
     if not match:
         return 'Package updates unknown (unrecognized cache)', True
     count = int(match[1])
+    return cached_update_status(count, age, max_age)
+
+
+def cached_update_status(count, age, max_age):
     if age > max_age * 3600:
         return f'Package cache stale ({count} updates last reported)', True
     return (f'{count} package updates available' if count else 'Packages current (cached)'), bool(count)
+
+
+def apt_update_status(max_age, timeout, lists=Path('/var/lib/apt/lists'),
+                      stamp=Path('/var/lib/apt/periodic/update-success-stamp')):
+    try:
+        # Without a binary package index APT can successfully return an empty list.
+        indexes = (p for p in lists.iterdir()
+                   if re.search(r'_Packages(?:\.[^.]+)?$', p.name))
+        if not any(p.is_file() and p.stat().st_size for p in indexes):
+            return 'Package updates unknown (no cached data)', True
+        refreshed = stamp.stat().st_mtime if stamp.is_file() else lists.stat().st_mtime
+    except OSError:
+        return 'Package updates unknown (no cached data)', True
+
+    code, output = command(['apt', '-qq', '-o', 'Dir::Cache::pkgcache=',
+                            '-o', 'Dir::Cache::srcpkgcache=', 'list', '--upgradable'], timeout)
+    if code:
+        return 'Package updates unknown (APT query unavailable)', True
+    rows = output.splitlines()
+    if any(not re.match(r'^[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?/', row) for row in rows):
+        return 'Package updates unknown (unrecognized APT output)', True
+    return cached_update_status(len(rows), time.time() - refreshed, max_age)
 
 
 def docker_status(result):
@@ -151,6 +177,9 @@ def collect(cfg):
         jobs['docker'] = ['docker', '--host', 'unix:///var/run/docker.sock', 'ps', '-a', '--format', '{{.Names}}|{{.State}}|{{.Status}}']
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
         futures = {k: executor.submit(command, args, cfg['command_timeout']) for k, args in jobs.items()}
+        if 'health' in cfg['sections']:
+            futures['updates'] = executor.submit(update_status, '/var/lib/update-notifier/updates-available',
+                                                cfg['updates_max_age_hours'], timeout=cfg['command_timeout'])
         results = {k: future.result() for k, future in futures.items()}
     return results
 
@@ -209,8 +238,9 @@ def render(cfg, results):
     else:
         failed = [line.split()[0] for line in output.splitlines() if line.strip()]
         add('health', f'⚠  {len(failed)} units failed · ' + ', '.join(failed[:3]) if failed else '✓  No failed systemd units', 'warning' if failed else 'good')
-    updates, warning = update_status('/var/lib/update-notifier/updates-available', cfg['updates_max_age_hours'])
-    add('health', ('↑  ' if warning else '✓  ') + updates, 'warning' if warning else 'good')
+    if 'updates' in results:
+        updates, warning = results['updates']
+        add('health', ('↑  ' if warning else '✓  ') + updates, 'warning' if warning else 'good')
     reboot = Path('/run/reboot-required').exists()
     add('health', '↻  Reboot required' if reboot else '✓  No reboot needed', 'warning' if reboot else 'good')
     firmware = read('/run/motd.d/85-fwupd')

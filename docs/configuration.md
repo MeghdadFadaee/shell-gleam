@@ -24,7 +24,7 @@ a title, address, services and disks; remote wizard setup reads `/dev/tty`.
 | `memory_warning`, `memory_critical` | `75`, `90` percent |
 | `disk_warning`, `disk_critical` | `75`, `90` percent |
 | `load_warning`, `load_critical` | `0.7`, `1.0` load per CPU |
-| `updates_max_age_hours` | `48`; age limit for Ubuntu update-notifier data |
+| `updates_max_age_hours` | `48`; age limit for the update-notifier report or local APT index data |
 | `footer` | Empty; optional message |
 
 Resource thresholds, failed units, inactive installed services, required missing

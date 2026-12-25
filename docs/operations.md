@@ -29,9 +29,11 @@ uninterruptible I/O cannot be forcibly timed out by normal userspace tools.
 Python runs with `-I`, the command PATH is fixed, and text control characters
 are removed. Only root should be able to modify installed code and settings.
 
-Login does not access the network, run apt, or install dependencies. Package
-updates come from Ubuntu's existing update-notifier cache; missing or old data
-is unknown/stale. `/run/reboot-required` is an OS hint, not an independent audit.
+Package status uses the local update-notifier report when available. On Debian
+hosts without that report, a time-limited `apt list --upgradable` reads local
+package indexes offline. Freshness uses the APT update-success stamp when
+available, otherwise the modification time of the lists directory as an estimate.
+Missing indexes and failed queries show unknown, and old data shows stale. `/run/reboot-required` is an OS hint, not an independent audit.
 Docker queries the local socket regardless of caller Docker context; containers
 without healthchecks are not labeled healthy. A manual preview runs with the
 caller's permissions and may show Docker unavailable without sudo.
