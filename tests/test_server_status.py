@@ -46,8 +46,15 @@ class RendererTests(unittest.TestCase):
             stamp.touch()
             os.utime(stamp, (1, 1))
             self.assertIn('stale', probe()[0])
-            query.return_value = (-1, '')
-            self.assertIn('unknown', probe()[0])
+            query.assert_called_with(['apt', '-qq', 'list', '--upgradable'], 1)
+            for code, reason in [(100, 'exit 100'), ('timed out', 'timed out'),
+                                 ('command missing', 'command missing')]:
+                query.return_value = (code, '')
+                self.assertEqual(probe(), (f'Package updates unknown (APT {reason})', True))
+
+    def test_command_reports_timeout(self):
+        with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('apt', 4)):
+            self.assertEqual(status.command(['apt'], 4), ('timed out', ''))
 
     def test_docker_health_is_not_invented(self):
         self.assertIn('no healthchecks', status.docker_status((0, 'web|running|Up 2 days'))[0])
@@ -71,7 +78,7 @@ class RendererTests(unittest.TestCase):
     def test_invalid_configuration_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'config.json'
-            for invalid in ({'width': 4}, {'command_timeout': 9}, {'services': [{'unit': '--help'}]}, {'sections': ['mystery']}, {'disk_warning': 95, 'disk_critical': 80}, {'color': 'yes'}, {'typo': True}, {'command_timeout': float('nan')}):
+            for invalid in ({'width': 4}, {'command_timeout': 9}, {'apt_timeout': 5}, {'services': [{'unit': '--help'}]}, {'sections': ['mystery']}, {'disk_warning': 95, 'disk_critical': 80}, {'color': 'yes'}, {'typo': True}, {'command_timeout': float('nan')}):
                 path.write_text(json.dumps(invalid))
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     status.config(path)

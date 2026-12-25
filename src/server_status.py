@@ -18,7 +18,7 @@ DEFAULTS = {
     'sections': ['system', 'runtime', 'health'],
     'services': [{'unit': 'nginx.service', 'label': 'Nginx', 'required': False},
                  {'unit': 'docker.service', 'label': 'Docker', 'required': False}],
-    'disks': ['/'], 'docker': True, 'command_timeout': 1.0,
+    'disks': ['/'], 'docker': True, 'command_timeout': 1.0, 'apt_timeout': 4.0,
     'memory_warning': 75, 'memory_critical': 90, 'disk_warning': 75,
     'disk_critical': 90, 'load_warning': .7, 'load_critical': 1.,
     'updates_max_age_hours': 48, 'footer': '',
@@ -63,12 +63,14 @@ def config(path):
             raise ValueError(key + ' must be true or false')
     if type(cfg['width']) is not int or not 52 <= cfg['width'] <= 120:
         raise ValueError('width must be an integer from 52 to 120')
-    for key in ('command_timeout', 'updates_max_age_hours', 'memory_warning',
+    for key in ('command_timeout', 'apt_timeout', 'updates_max_age_hours', 'memory_warning',
                 'memory_critical', 'disk_warning', 'disk_critical', 'load_warning', 'load_critical'):
         if type(cfg[key]) not in (int, float) or not 0 < cfg[key] < float('inf'):
             raise ValueError(key + ' must be a positive finite number')
     if not .1 <= cfg['command_timeout'] <= 2:
         raise ValueError('command_timeout must be between 0.1 and 2 seconds')
+    if not .1 <= cfg['apt_timeout'] <= 4:
+        raise ValueError('apt_timeout must be between 0.1 and 4 seconds')
     for metric in ('memory', 'disk', 'load'):
         if cfg[metric + '_warning'] >= cfg[metric + '_critical']:
             raise ValueError(metric + ': warning must be below critical')
@@ -96,8 +98,12 @@ def command(args, timeout):
         p = subprocess.run(args, capture_output=True, text=True, timeout=timeout,
                            env={**os.environ, 'LC_ALL': 'C', 'PATH': '/usr/sbin:/usr/bin:/sbin:/bin'})
         return p.returncode, p.stdout.strip()
-    except (OSError, subprocess.TimeoutExpired, UnicodeError):
-        return -1, ''
+    except subprocess.TimeoutExpired:
+        return 'timed out', ''
+    except FileNotFoundError:
+        return 'command missing', ''
+    except (OSError, UnicodeError):
+        return 'command unavailable', ''
 
 
 def read(path):
@@ -107,7 +113,7 @@ def read(path):
         return ''
 
 
-def update_status(path, max_age, now=None, *, timeout=DEFAULTS['command_timeout']):
+def update_status(path, max_age, now=None, *, timeout=DEFAULTS['apt_timeout']):
     source = Path(path)
     try:
         age = (time.time() if now is None else now) - source.stat().st_mtime
@@ -139,10 +145,10 @@ def apt_update_status(max_age, timeout, lists=Path('/var/lib/apt/lists'),
     except OSError:
         return 'Package updates unknown (no cached data)', True
 
-    code, output = command(['apt', '-qq', '-o', 'Dir::Cache::pkgcache=',
-                            '-o', 'Dir::Cache::srcpkgcache=', 'list', '--upgradable'], timeout)
+    code, output = command(['apt', '-qq', 'list', '--upgradable'], timeout)
     if code:
-        return 'Package updates unknown (APT query unavailable)', True
+        reason = f'exit {code}' if isinstance(code, int) else code
+        return f'Package updates unknown (APT {reason})', True
     rows = output.splitlines()
     if any(not re.match(r'^[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?/', row) for row in rows):
         return 'Package updates unknown (unrecognized APT output)', True
@@ -179,7 +185,7 @@ def collect(cfg):
         futures = {k: executor.submit(command, args, cfg['command_timeout']) for k, args in jobs.items()}
         if 'health' in cfg['sections']:
             futures['updates'] = executor.submit(update_status, '/var/lib/update-notifier/updates-available',
-                                                cfg['updates_max_age_hours'], timeout=cfg['command_timeout'])
+                                                cfg['updates_max_age_hours'], timeout=cfg['apt_timeout'])
         results = {k: future.result() for k, future in futures.items()}
     return results
 

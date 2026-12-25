@@ -20,7 +20,8 @@ a title, address, services and disks; remote wizard setup reads `/dev/tty`.
 | `services` | Nginx and Docker, optional; up to 16 `{unit,label,required}` objects |
 | `disks` | `["/"]`; 1–8 absolute filesystem paths |
 | `docker` | `true`; query the local Unix socket if CLI is installed |
-| `command_timeout` | `1.0`; 0.1–2 seconds per concurrent subprocess |
+| `command_timeout` | `1.0`; 0.1–2 seconds per service or system probe |
+| `apt_timeout` | `4.0`; 0.1–4 seconds for the local APT query |
 | `memory_warning`, `memory_critical` | `75`, `90` percent |
 | `disk_warning`, `disk_critical` | `75`, `90` percent |
 | `load_warning`, `load_critical` | `0.7`, `1.0` load per CPU |

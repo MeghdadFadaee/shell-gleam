@@ -12,6 +12,7 @@
   "disks": ["/"],
   "docker": true,
   "command_timeout": 1.0,
+  "apt_timeout": 4.0,
   "memory_warning": 75,
   "memory_critical": 90,
   "disk_warning": 75,
