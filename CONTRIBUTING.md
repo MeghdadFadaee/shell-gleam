@@ -3,7 +3,7 @@
 Small, focused pull requests are welcome. Explain the behavior being changed,
 include meaningful regression tests, and keep login fast and failure-tolerant.
 
-Use Python 3.9+ and the standard library. Run:
+Use Python 3.11+ and the standard library. Run:
 
 ```bash
 python3 -m unittest discover -s tests -v

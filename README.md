@@ -76,7 +76,7 @@ script/package mismatch; it is not an independent signature of the publisher.
 
 ## Requirements
 
-Ubuntu/Debian with Python **3.9+**, systemd, GNU `timeout`, Debian `run-parts`,
+Ubuntu/Debian with Python **3.11+**, systemd, GNU `timeout`, Debian `run-parts`,
 OpenSSH server and the standard `pam_motd`/`pam_exec` modules. SSH must already use
 `UsePAM yes` and `PrintMotd no`. Both `/etc/pam.d/sshd` and `/etc/pam.d/login`
 must have the normal dynamic MOTD entry. Preflight checks reject unsupported

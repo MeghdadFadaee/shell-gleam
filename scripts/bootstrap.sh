@@ -27,7 +27,7 @@ HELP
     for dependency in curl python3 bash; do
         command -v "$dependency" >/dev/null || { echo "ShellGleam: install $dependency first." >&2; return 1; }
     done
-    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else "ShellGleam requires Python 3.9+")'
+    python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "ShellGleam requires Python 3.11+")'
     work_dir=$(mktemp -d "${TMPDIR:-/tmp}/shell-gleam.XXXXXXXX")
     shell_gleam_temp_dir=$work_dir
     trap '[[ -z ${shell_gleam_temp_dir:-} ]] || rm -rf -- "$shell_gleam_temp_dir"' EXIT

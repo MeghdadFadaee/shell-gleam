@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ['3.9', '3.x']
+        python: ['3.11', '3.x']
     steps:
       - uses: actions/checkout@v7.0.1
         with:
